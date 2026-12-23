@@ -202,20 +202,25 @@ than `macos-latest`: the cache is keyed to the runner image, so a silent
 first-run boot times until it rebuilds. iOS simulators take a `.app`;
 mobai-ci repackages it for install.
 
-Recommended: turn off the simulator's home-screen widget services with
-`sim-slim-only: widgets`. On a freshly booted simulator iOS launches every
-widget and wallpaper extension it ships, which on a small CI runner keeps the
-test runner and your app waiting for minutes; with those services off the
-runner starts in seconds and nothing else about the simulator changes.
+The simulator boots slim by default. iOS's background services are off, which on
+a small CI runner otherwise keep the test runner and your app waiting, and a
+service starts only when your app needs it, for example photos when it opens the
+photo picker. The first use of a service can take up to 25 seconds. It needs iOS
+18.5 or newer; an older simulator boots as Apple ships it.
+
+Built-in apps such as Safari do not start the services that are off. If your
+tests open one, boot a stock simulator:
 
 ```yaml
 - uses: MobAI-App/mobai-ci@v1
   with:
     boot-sim: true
-    sim-slim-only: widgets           # recommended: faster, steadier first boot
+    sim-slim: stock                  # every iOS service runs
 ```
 
-To turn off more, point `sim-slim` at a committed
+To turn off only the home-screen widget services and leave everything else
+alone, use `sim-slim-only: widgets`. To choose the services yourself, point
+`sim-slim` at a committed
 [simslim](https://github.com/MobAI-App/simslim) profile instead:
 
 ```yaml
@@ -551,28 +556,29 @@ Key `sim boot` / `sim prepare` flags (macOS, `mobai-ci sim boot --help` for all)
 --device-type <model>         simulator model (default "iPhone 16 Pro")
 --runtime <id>                iOS runtime id (default: newest installed)
 --cache <dir>                 reusable simulator image; later runs boot much faster
+--slim auto|stock             auto (default): boot without iOS's background
+                              services and start one only when your app needs
+                              it; stock: every service runs
 --slim-only <list>            turn off only these services and leave the rest
-                              running: launchd labels or simslim category ids.
-                              Recommended: --slim-only widgets (faster first boot)
+                              running: launchd labels or simslim category ids
 --slim <profile.json>         turn off the iOS background services named in a
                               simslim profile file, so one machine can host
                               several simulators
 --startup-timeout <dur>       budget for one-time preparation (default 8m)
 ```
 
-`--slim-only widgets` is the recommended setting for CI: a fresh simulator's
-first boot launches every widget and wallpaper extension iOS ships, and on a
-small runner that keeps the test runner and your app waiting for minutes. With
-the widget services off the runner starts in seconds; everything else stays as
-Apple ships it. Use `--slim-only` with launchd labels too
+`--slim auto` needs iOS 18.5 or newer; an older simulator boots as Apple ships
+it.
+
+`--slim-only widgets` turns off only the home-screen widget services, and
+everything else stays as Apple ships it. It takes launchd labels too
 (`--slim-only com.apple.chronod`).
 
-`--slim` takes a [simslim](https://github.com/MobAI-App/simslim) profile
+`--slim` also takes a [simslim](https://github.com/MobAI-App/simslim) profile
 (`brew install mobai-app/tap/simslim`, then `simslim profile ./ci/slim.json`).
-The file is required rather than implied by a bare flag: turning services off
-changes what your tests can exercise, and the committed profile is the record of
-what you gave up. Each run applies it to its fresh copy of the prepared
-simulator while that copy is still shut down, so the copy comes up slim in its
+Services in a profile stay off, which changes what your tests can exercise, and
+the committed file is the record of what you gave up. Each run applies it to its
+fresh copy of the prepared simulator while that copy is still shut down, so the copy comes up slim in its
 first boot. The `--cache` image carries no slim state: editing the profile keeps
 it valid, and slim and stock jobs can share one cache.
 

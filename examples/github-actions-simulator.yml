@@ -21,20 +21,18 @@ jobs:
       # Keep this BEFORE the build step: the simulator cache works best before
       # other Xcode tooling runs.
       #
-      # sim-slim turns off the iOS background services a UI test never touches
-      # (Siri, Spotlight, photo analysis, iCloud sync, widgets, and so on). A
-      # stock simulator holds around 4 GB; a slim one holds under 1 GB, which is
-      # what decides how many fit on a runner before it starts swapping. Each
-      # run applies the profile to its own fresh copy of the cached simulator
-      # before that copy boots, so it costs nothing beyond the boot, and
-      # editing the profile keeps the cache.
+      # The simulator boots without the iOS background services a UI test rarely
+      # touches (Siri, Spotlight, photo analysis, iCloud sync, widgets, and so
+      # on) and starts one only when your app needs it. A stock
+      # simulator holds around 4 GB; a slim one holds under 1 GB, which is what
+      # decides how many fit on a runner before it starts swapping.
       #
-      # Drop the sim-slim line for a stock simulator. Copy this repo's
-      # examples/slim.json to ci/slim.json and edit it for what your tests need.
+      # Add sim-slim: stock for a stock simulator, for example when your tests
+      # open Safari. To choose the services yourself, commit a copy of
+      # examples/slim.json and put its path there.
       - uses: MobAI-App/mobai-ci@v1
         with:
           boot-sim: true # UDID lands in $MOBAI_SIM_UDID
-          sim-slim: ./ci/slim.json # path is relative to the workspace
 
       # --- Build your app for the simulator (ADJUST scheme / project) ---
       - name: Build app (Debug, simulator)

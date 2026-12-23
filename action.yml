@@ -39,11 +39,11 @@ inputs:
     required: false
     default: "latest"
   sim-slim:
-    description: "Path to a simslim profile file (see https://github.com/MobAI-App/simslim). Turns off the iOS background services it names, so one machine can host several simulators. Applied to each run's simulator before it boots, so an edited profile takes effect on the very next run."
+    description: "By default (mobai-ci 0.22.0 or newer, iOS 18.5 or newer) the simulator boots slim: an iOS background service runs only while your app uses it. 'stock' leaves every service running. Or the path to a simslim profile file (see https://github.com/MobAI-App/simslim), which turns off the services it names, so one machine can host several simulators. Applied to each run's simulator before it boots, so an edited profile takes effect on the very next run."
     required: false
     default: ""
   sim-slim-only:
-    description: "macOS only: iOS background services to turn off on the simulator, and nothing else: launchd labels or simslim category ids (e.g. widgets). Recommended: widgets, for a faster first boot. Cannot be combined with sim-slim."
+    description: "macOS only: iOS background services to turn off on the simulator, and nothing else: launchd labels or simslim category ids (e.g. widgets). Cannot be combined with sim-slim."
     default: ""
   sim-cache-key:
     description: "Extra cache-key component for the simulator cache; bump to start fresh."
@@ -154,10 +154,10 @@ runs:
         slimFreeImageVersion=0.6.0
         VER=$("$MOBAI_CI_BIN_DIR/mobai-ci" version | awk '{print $2}')
         SLUG=$(echo "$DT-$RT" | tr -c 'A-Za-z0-9.' '-')
-        # Empty for a stock boot, so the key stays exactly what earlier versions
+        # Empty without a profile, so the key stays exactly what earlier versions
         # produced and existing caches keep hitting.
         SLIMTAG=""
-        if [ -n "$SLIM" ]; then
+        if [ -n "$SLIM" ] && [ "$SLIM" != auto ] && [ "$SLIM" != stock ]; then
           if [ ! -f "$SLIM" ]; then
             echo "sim-slim: no such file: $SLIM (path is relative to the workspace; did you run actions/checkout first?)" >&2
             exit 1
@@ -203,24 +203,13 @@ runs:
         if [ -n "$SLIM" ] && [ -n "$SLIM_ONLY" ]; then
           echo "sim-slim and sim-slim-only cannot be combined" >&2; exit 2
         fi
-        # A slim boot waits for the simulator to come up (it has to read the
-        # device's state back), so only the plain boot continues in background.
-        if [ -n "$SLIM_ONLY" ]; then
-          UDID=$("$MOBAI_CI_BIN_DIR/mobai-ci" sim boot --cache "$CACHE_DIR" \
-            --device-type "$DT" --runtime "$RT" --slim-only "$SLIM_ONLY" | tail -1)
-          NOTE="slim, ready"
-        elif [ -n "$SLIM" ]; then
-          UDID=$("$MOBAI_CI_BIN_DIR/mobai-ci" sim boot --cache "$CACHE_DIR" \
-            --device-type "$DT" --runtime "$RT" --slim "$SLIM" | tail -1)
-          NOTE="slim, ready"
-        else
-          UDID=$("$MOBAI_CI_BIN_DIR/mobai-ci" sim boot --cache "$CACHE_DIR" \
-            --device-type "$DT" --runtime "$RT" | tail -1)
-          NOTE="booting in background"
-        fi
+        # With neither input, mobai-ci decides: slim from 0.22.0, stock before.
+        UDID=$("$MOBAI_CI_BIN_DIR/mobai-ci" sim boot --cache "$CACHE_DIR" \
+          --device-type "$DT" --runtime "$RT" \
+          ${SLIM:+--slim "$SLIM"} ${SLIM_ONLY:+--slim-only "$SLIM_ONLY"} | tee /dev/stderr | tail -1)
         echo "udid=$UDID" >> "$GITHUB_OUTPUT"
         echo "MOBAI_SIM_UDID=$UDID" >> "$GITHUB_ENV"
-        echo "simulator: $UDID ($NOTE)"
+        echo "simulator: $UDID"
 
     - name: Save simulator cache
       if: inputs.boot-sim == 'true' && runner.os == 'macOS' && steps.simcache.outputs.cache-hit != 'true'
